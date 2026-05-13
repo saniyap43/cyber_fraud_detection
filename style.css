@@ -289,7 +289,8 @@ select {
 .guide-panel,
 .visual-shell,
 .result-card,
-.comparison-panel {
+.comparison-panel,
+.team-panel {
   background: var(--surface);
   border: 1px solid var(--line);
   border-radius: 8px;
@@ -298,7 +299,8 @@ select {
 
 .input-panel,
 .guide-panel,
-.comparison-panel {
+.comparison-panel,
+.team-panel {
   padding: 22px;
 }
 
@@ -605,6 +607,45 @@ select:focus {
   margin-top: 18px;
 }
 
+.team-panel {
+  margin-top: 18px;
+}
+
+.team-panel h3 {
+  margin: 0 0 16px;
+  font-size: 1.25rem;
+}
+
+.team-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.team-member {
+  min-height: 92px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #f9fbfc;
+}
+
+.team-member strong,
+.team-member span {
+  display: block;
+}
+
+.team-member strong {
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+
+.team-member span {
+  color: var(--muted);
+  font-size: 0.9rem;
+  font-weight: 800;
+}
+
 .table-wrap {
   overflow-x: auto;
   margin-top: 14px;
@@ -642,6 +683,10 @@ th {
   .workbench,
   .result-grid {
     grid-template-columns: 1fr;
+  }
+
+  .team-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
   .hero {
@@ -685,5 +730,9 @@ th {
 
   .map-grid {
     min-height: 260px;
+  }
+
+  .team-grid {
+    grid-template-columns: 1fr;
   }
 }
