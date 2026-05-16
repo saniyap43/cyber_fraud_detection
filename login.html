@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login | Cyber Fraud Detection & Awareness Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body class="auth-page">
+  <main class="auth-shell">
+    <section class="auth-visual" aria-label="Cyber security product preview">
+      <div class="brand-lockup">
+        <div class="logo-mark">CF</div>
+        <div>
+          <p class="overline">AI-inspired SaaS dashboard</p>
+          <h1>Cyber Fraud Detection & Awareness Dashboard</h1>
+        </div>
+      </div>
+
+      <div class="threat-radar">
+        <span class="radar-ring ring-one"></span>
+        <span class="radar-ring ring-two"></span>
+        <span class="radar-ring ring-three"></span>
+        <span class="radar-sweep"></span>
+        <span class="radar-node safe"></span>
+        <span class="radar-node warn"></span>
+        <span class="radar-node danger"></span>
+      </div>
+
+      <div class="auth-metrics">
+        <div>
+          <span>Live URL Risk Scan</span>
+          <strong>99.2%</strong>
+        </div>
+        <div>
+          <span>Awareness Modules</span>
+          <strong>4</strong>
+        </div>
+        <div>
+          <span>Mock Database</span>
+          <strong>localStorage</strong>
+        </div>
+      </div>
+    </section>
+
+    <section class="auth-card">
+      <div class="auth-card-header">
+        <p class="overline">Secure access</p>
+        <h2>Welcome back</h2>
+        <p>Sign in to monitor reports, scan suspicious URLs, and review awareness insights.</p>
+      </div>
+
+      <form id="loginForm" class="auth-form" novalidate>
+        <label for="loginEmail">
+          Email address
+          <input id="loginEmail" type="email" autocomplete="email" placeholder="analyst@cyberdesk.com" required>
+        </label>
+
+        <label for="loginPassword">
+          Password
+          <input id="loginPassword" type="password" autocomplete="current-password" placeholder="Minimum 6 characters" required>
+        </label>
+
+        <div class="auth-options">
+          <label class="check-row">
+            <input id="rememberUser" type="checkbox" checked>
+            Keep me signed in
+          </label>
+          <button class="link-button" type="button" id="demoFillBtn">Use demo login</button>
+        </div>
+
+        <button class="primary-action" type="submit">
+          <span class="button-label">Login to dashboard</span>
+          <span class="button-loader" aria-hidden="true"></span>
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>

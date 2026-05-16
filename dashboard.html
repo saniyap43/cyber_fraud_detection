@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Dashboard | Cyber Fraud Detection & Awareness Dashboard</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body class="dashboard-page">
+  <div class="app-layout">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-brand">
+        <div class="logo-mark">CF</div>
+        <div>
+          <strong>CyberShield</strong>
+          <span>Fraud Intelligence</span>
+        </div>
+      </div>
+
+      <nav class="side-nav" aria-label="Dashboard navigation">
+        <button class="nav-item active" data-section="dashboard">
+          <span class="nav-icon">D</span>
+          Dashboard
+        </button>
+        <button class="nav-item" data-section="reports">
+          <span class="nav-icon">R</span>
+          Reports
+        </button>
+        <button class="nav-item" data-section="analytics">
+          <span class="nav-icon">A</span>
+          Analytics
+        </button>
+        <button class="nav-item" data-section="awareness">
+          <span class="nav-icon">T</span>
+          Awareness
+        </button>
+        <button class="nav-item" data-section="settings">
+          <span class="nav-icon">S</span>
+          Settings
+        </button>
+      </nav>
+    </aside>
+
+    <div class="main-area">
+      <header class="topbar">
+        <button class="icon-button mobile-menu" id="mobileMenuBtn" type="button" aria-label="Toggle menu">
+          <span></span>
+          <span></span>
+          <span></span>
+        </button>
+
+        <div>
+          <p class="overline">Threat monitoring console</p>
+          <h1 id="pageTitle">Dashboard</h1>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="theme-toggle" id="themeToggle" type="button" aria-label="Toggle dark mode">
+            <span class="theme-knob"></span>
+          </button>
+          <button class="notification-button" id="notificationBell" type="button" aria-label="Notifications">
+            <span class="bell-shape"></span>
+            <span class="alert-count" id="alertCount">0</span>
+          </button>
+          <div class="profile-chip">
+            <span id="profileInitials">AN</span>
+            <div>
+              <strong id="profileName">Analyst</strong>
+              <small>Security Team</small>
+            </div>
+          </div>
+          <button class="secondary-action" id="logoutBtn" type="button">Logout</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <section class="page-section active" id="dashboardSection" data-page="dashboard">
+          <div class="hero-panel">
+            <div>
+              <p class="overline">AI-inspired risk engine</p>
+              <h2>Detect risky links before users click.</h2>
+              <p>Simulate URL scanning, track local fraud reports, and turn awareness into measurable prevention.</p>
+            </div>
+            <div class="risk-meter" aria-label="Risk confidence meter">
+              <span>Risk Signal</span>
+              <strong id="riskSignal">Ready</strong>
+            </div>
+          </div>
+
+          <div class="summary-grid" id="summaryCards"></div>
+
+          <div class="dashboard-grid">
+            <section class="panel url-checker-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">Smart URL checker</p>
+                  <h3>Scan a suspicious link</h3>
+                </div>
+              </div>
+
+              <form id="urlCheckForm" class="url-form">
+                <input id="urlInput" type="text" placeholder="https://example.com/security-offer" aria-label="URL to check">
+                <button class="primary-action compact" type="submit">Check URL</button>
+              </form>
+
+              <div class="scanner-state" id="scannerState">
+                <div class="scan-loader"></div>
+                <span>Analyzing link behavior...</span>
+              </div>
+
+              <div class="url-result empty" id="urlResult">
+                <strong>No scan yet</strong>
+                <p>Enter a URL to view its simulated safety rating.</p>
+              </div>
+            </section>
+
+            <section class="panel activity-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">Recent activity</p>
+                  <h3>Latest reports</h3>
+                </div>
+                <button class="link-button" data-section-link="reports" type="button">View all</button>
+              </div>
+              <div class="activity-list" id="recentReports"></div>
+            </section>
+          </div>
+        </section>
+
+        <section class="page-section" id="reportsSection" data-page="reports">
+          <div class="section-grid">
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">Fraud reporting system</p>
+                  <h3>Submit a new report</h3>
+                </div>
+              </div>
+
+              <form id="reportForm" class="report-form">
+                <label for="reportText">
+                  Report details
+                  <textarea id="reportText" rows="5" placeholder="Describe the fraud attempt, platform, phone number, URL, or message content."></textarea>
+                </label>
+                <button class="primary-action" type="submit">Submit report</button>
+              </form>
+            </section>
+
+            <section class="panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">Report controls</p>
+                  <h3>Search and export</h3>
+                </div>
+              </div>
+              <div class="control-stack">
+                <input id="reportSearch" type="search" placeholder="Search reports..." aria-label="Search reports">
+                <select id="reportStatusFilter" aria-label="Filter reports by status">
+                  <option value="all">All statuses</option>
+                  <option value="Pending">Pending</option>
+                  <option value="Resolved">Resolved</option>
+                </select>
+                <button class="secondary-action" id="exportCsvBtn" type="button">Export CSV</button>
+              </div>
+            </section>
+          </div>
+
+          <section class="panel table-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="overline">Mock database</p>
+                <h3>Stored fraud reports</h3>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Report text</th>
+                    <th>Date & time</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                  </tr>
+                </thead>
+                <tbody id="reportsTableBody"></tbody>
+              </table>
+            </div>
+          </section>
+        </section>
+
+        <section class="page-section" id="analyticsSection" data-page="analytics">
+          <div class="chart-grid">
+            <section class="panel chart-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">URL intelligence</p>
+                  <h3>Safe vs suspicious vs dangerous</h3>
+                </div>
+              </div>
+              <canvas id="urlPieChart" height="260"></canvas>
+            </section>
+
+            <section class="panel chart-panel">
+              <div class="panel-heading">
+                <div>
+                  <p class="overline">Report trend</p>
+                  <h3>Reports over time</h3>
+                </div>
+              </div>
+              <canvas id="reportsBarChart" height="260"></canvas>
+            </section>
+          </div>
+        </section>
+
+        <section class="page-section" id="awarenessSection" data-page="awareness">
+          <div class="awareness-grid" id="awarenessGrid"></div>
+        </section>
+
+        <section class="page-section" id="settingsSection" data-page="settings">
+          <section class="panel settings-panel">
+            <div class="panel-heading">
+              <div>
+                <p class="overline">Workspace settings</p>
+                <h3>Dashboard preferences</h3>
+              </div>
+            </div>
+
+            <div class="settings-list">
+              <div class="settings-row">
+                <div>
+                  <strong>Dark mode</strong>
+                  <p>Use a low-light security operations theme.</p>
+                </div>
+                <button class="theme-toggle large" id="settingsThemeToggle" type="button" aria-label="Toggle dark mode">
+                  <span class="theme-knob"></span>
+                </button>
+              </div>
+              <div class="settings-row">
+                <div>
+                  <strong>Demo data</strong>
+                  <p>Reset URL statistics and remove locally stored reports.</p>
+                </div>
+                <button class="danger-action" id="clearDataBtn" type="button">Clear data</button>
+              </div>
+            </div>
+          </section>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <div class="toast-region" id="toastRegion" aria-live="polite"></div>
+  <script src="script.js"></script>
+</body>
+</html>

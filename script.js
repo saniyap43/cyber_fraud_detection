@@ -1,518 +1,660 @@
-const nodeCountInput = document.getElementById("nodeCount");
-const startNodeSelect = document.getElementById("startNode");
-const endNodeSelect = document.getElementById("endNode");
-const matrixWrap = document.getElementById("matrixWrap");
-const graphForm = document.getElementById("graphForm");
-const formNote = document.getElementById("formNote");
-const graphSvg = document.getElementById("graphSvg");
-const networkSize = document.getElementById("networkSize");
-const comparisonBody = document.getElementById("comparisonBody");
-const comparisonInsight = document.getElementById("comparisonInsight");
-const animateDijkstraBtn = document.getElementById("animateDijkstraBtn");
-const animateGreedyBtn = document.getElementById("animateGreedyBtn");
+const STORAGE_KEYS = {
+  session: "cyberFraud.session",
+  reports: "cyberFraud.reports",
+  stats: "cyberFraud.urlStats",
+  scans: "cyberFraud.scans",
+  theme: "cyberFraud.theme"
+};
 
-const sampleMatrix = [
-  [0, 2, 3, 0, 0, 0],
-  [2, 0, 0, 2, 0, 0],
-  [3, 0, 0, 0, 2, 0],
-  [0, 2, 0, 0, 0, 8],
-  [0, 0, 2, 0, 0, 2],
-  [0, 0, 0, 8, 2, 0]
+const suspiciousKeywords = ["free", "win", "offer", "urgent", "prize", "bonus", "verify", "gift"];
+
+const awarenessTips = [
+  {
+    title: "OTP Scams",
+    text: "Fraudsters often pretend to be bank staff, delivery agents, or support teams to steal one-time passwords.",
+    points: ["Never share OTPs", "Read transaction messages fully", "Reject screen-sharing requests"]
+  },
+  {
+    title: "Banking Fraud",
+    text: "Fake KYC updates and cloned banking pages are commonly used to capture card and account details.",
+    points: ["Use official bank apps", "Check HTTPS and domain spelling", "Report unauthorized debits immediately"]
+  },
+  {
+    title: "Job Scams",
+    text: "Attackers may promise high salaries or work-from-home income in exchange for registration fees.",
+    points: ["Avoid upfront payments", "Verify company email domains", "Be cautious of instant hiring claims"]
+  },
+  {
+    title: "Social Media Scams",
+    text: "Fake profiles, giveaway links, and emergency payment requests can spread quickly through social platforms.",
+    points: ["Confirm identity through another channel", "Avoid shortened unknown links", "Enable two-factor authentication"]
+  }
 ];
 
-let lastGraph = null;
-let lastDijkstra = null;
-let lastGreedy = null;
-let animationTimer = null;
+let pieChart = null;
+let barChart = null;
 
-function nodeName(index) {
-  return String.fromCharCode(65 + index);
-}
+document.addEventListener("DOMContentLoaded", () => {
+  applySavedTheme();
 
-function createNodeOptions(count) {
-  const options = Array.from({ length: count }, (_, index) => {
-    const name = nodeName(index);
-    return `<option value="${index}">${name}</option>`;
-  }).join("");
-
-  startNodeSelect.innerHTML = options;
-  endNodeSelect.innerHTML = options;
-  startNodeSelect.value = "0";
-  endNodeSelect.value = String(Math.min(count - 1, 4));
-  networkSize.textContent = `${count} nodes`;
-}
-
-function createDistanceMatrix(count) {
-  const headers = Array.from({ length: count }, (_, index) => `<th>${nodeName(index)}</th>`).join("");
-  const rows = Array.from({ length: count }, (_, row) => {
-    const cells = Array.from({ length: count }, (_, col) => {
-      if (row === col) {
-        return `<td class="same-node">0</td>`;
-      }
-
-      return `
-        <td>
-          <input
-            type="number"
-            min="0"
-            step="1"
-            aria-label="Distance ${nodeName(row)} to ${nodeName(col)}"
-            data-row="${row}"
-            data-col="${col}">
-        </td>
-      `;
-    }).join("");
-
-    return `<tr><th>${nodeName(row)}</th>${cells}</tr>`;
-  }).join("");
-
-  matrixWrap.innerHTML = `
-    <table class="distance-matrix">
-      <thead><tr><th>From / To</th>${headers}</tr></thead>
-      <tbody>${rows}</tbody>
-    </table>
-  `;
-
-  matrixWrap.querySelectorAll("input").forEach((input) => {
-    input.addEventListener("input", syncMirroredDistance);
-  });
-}
-
-function syncMirroredDistance(event) {
-  const input = event.target;
-  const row = input.dataset.row;
-  const col = input.dataset.col;
-  const mirror = matrixWrap.querySelector(`input[data-row="${col}"][data-col="${row}"]`);
-
-  if (mirror && mirror.value !== input.value) {
-    mirror.value = input.value;
-  }
-}
-
-function fillSampleData() {
-  nodeCountInput.value = String(sampleMatrix.length);
-  createNodeOptions(sampleMatrix.length);
-  createDistanceMatrix(sampleMatrix.length);
-
-  sampleMatrix.forEach((row, rowIndex) => {
-    row.forEach((distance, colIndex) => {
-      if (rowIndex !== colIndex && distance > 0) {
-        const input = matrixWrap.querySelector(`input[data-row="${rowIndex}"][data-col="${colIndex}"]`);
-        input.value = String(distance);
-      }
-    });
-  });
-
-  startNodeSelect.value = "0";
-  endNodeSelect.value = "5";
-  formNote.textContent = "Sample delivery network loaded. Run the algorithms to compare routes.";
-  runSimulation();
-}
-
-function resetApp() {
-  nodeCountInput.value = "5";
-  createNodeOptions(5);
-  createDistanceMatrix(5);
-  formNote.textContent = "";
-  lastGraph = null;
-  lastDijkstra = null;
-  lastGreedy = null;
-  clearAnimation();
-  updateResultCards(null, null);
-  drawGraph(createEmptyGraph(5), 0, 4);
-  animateDijkstraBtn.disabled = true;
-  animateGreedyBtn.disabled = true;
-}
-
-function createEmptyGraph(count) {
-  return Array.from({ length: count }, () => Array(count).fill(0));
-}
-
-function readGraphFromMatrix() {
-  const count = Number(nodeCountInput.value);
-  const graph = createEmptyGraph(count);
-
-  matrixWrap.querySelectorAll("input").forEach((input) => {
-    const row = Number(input.dataset.row);
-    const col = Number(input.dataset.col);
-    const value = Number(input.value);
-
-    if (Number.isFinite(value) && value > 0) {
-      graph[row][col] = value;
-    }
-  });
-
-  return graph;
-}
-
-function getGraphEdges(graph) {
-  const edges = [];
-
-  graph.forEach((row, from) => {
-    row.forEach((distance, to) => {
-      if (to > from && distance > 0) {
-        edges.push({ from, to, distance });
-      }
-    });
-  });
-
-  return edges;
-}
-
-function getNodePositions(count) {
-  const centerX = 450;
-  const centerY = 260;
-  const radius = count <= 4 ? 145 : 190;
-
-  return Array.from({ length: count }, (_, index) => {
-    const angle = -Math.PI / 2 + (2 * Math.PI * index) / count;
-    return {
-      x: centerX + radius * Math.cos(angle),
-      y: centerY + radius * Math.sin(angle)
-    };
-  });
-}
-
-function makePathKey(from, to) {
-  return [Math.min(from, to), Math.max(from, to)].join("-");
-}
-
-function getPathKeys(path) {
-  const keys = new Set();
-
-  for (let i = 0; i < path.length - 1; i += 1) {
-    keys.add(makePathKey(path[i], path[i + 1]));
+  if (document.body.classList.contains("auth-page")) {
+    initLoginPage();
   }
 
-  return keys;
-}
-
-function formatPath(path) {
-  if (!path || path.length === 0) {
-    return "No route found";
+  if (document.body.classList.contains("dashboard-page")) {
+    requireSession();
+    initDashboardPage();
   }
-
-  return path.map(nodeName).join(" -> ");
-}
-
-// Dijkstra's algorithm repeatedly picks the unvisited node with the smallest
-// known distance, then relaxes its outgoing edges to improve neighboring costs.
-function runDijkstra(graph, start, end) {
-  const count = graph.length;
-  const distances = Array(count).fill(Infinity);
-  const previous = Array(count).fill(null);
-  const visited = Array(count).fill(false);
-  const steps = [];
-  const startedAt = performance.now();
-
-  distances[start] = 0;
-
-  for (let round = 0; round < count; round += 1) {
-    const current = findNearestUnvisited(distances, visited);
-
-    if (current === null) {
-      break;
-    }
-
-    visited[current] = true;
-    steps.push(`Visit ${nodeName(current)} with current best distance ${distances[current]}.`);
-
-    if (current === end) {
-      break;
-    }
-
-    graph[current].forEach((weight, neighbor) => {
-      if (weight <= 0 || visited[neighbor]) {
-        return;
-      }
-
-      const candidateDistance = distances[current] + weight;
-      if (candidateDistance < distances[neighbor]) {
-        distances[neighbor] = candidateDistance;
-        previous[neighbor] = current;
-        steps.push(`Update ${nodeName(neighbor)} through ${nodeName(current)} to ${candidateDistance}.`);
-      }
-    });
-  }
-
-  const path = reconstructPath(previous, start, end);
-
-  return {
-    distance: distances[end],
-    path,
-    steps,
-    time: performance.now() - startedAt
-  };
-}
-
-function findNearestUnvisited(distances, visited) {
-  let bestNode = null;
-  let bestDistance = Infinity;
-
-  distances.forEach((distance, index) => {
-    if (!visited[index] && distance < bestDistance) {
-      bestDistance = distance;
-      bestNode = index;
-    }
-  });
-
-  return bestNode;
-}
-
-function reconstructPath(previous, start, end) {
-  const path = [];
-  let current = end;
-
-  while (current !== null) {
-    path.unshift(current);
-    if (current === start) {
-      return path;
-    }
-    current = previous[current];
-  }
-
-  return [];
-}
-
-// Greedy nearest-neighbor chooses the closest unvisited connected location at
-// each step. It is quick and intuitive, but local choices can miss a better route.
-function runGreedy(graph, start, end) {
-  const visited = Array(graph.length).fill(false);
-  const path = [start];
-  const steps = [`Start at restaurant ${nodeName(start)}.`];
-  let current = start;
-  let totalDistance = 0;
-  const startedAt = performance.now();
-
-  visited[current] = true;
-
-  while (current !== end) {
-    let nearestNode = null;
-    let nearestDistance = Infinity;
-
-    graph[current].forEach((distance, neighbor) => {
-      if (distance > 0 && !visited[neighbor] && distance < nearestDistance) {
-        nearestDistance = distance;
-        nearestNode = neighbor;
-      }
-    });
-
-    if (nearestNode === null) {
-      steps.push(`No unvisited connected location remains from ${nodeName(current)}.`);
-      return {
-        distance: Infinity,
-        path: [],
-        steps,
-        time: performance.now() - startedAt
-      };
-    }
-
-    totalDistance += nearestDistance;
-    steps.push(`Move from ${nodeName(current)} to nearest location ${nodeName(nearestNode)} (${nearestDistance}).`);
-    current = nearestNode;
-    visited[current] = true;
-    path.push(current);
-  }
-
-  return {
-    distance: totalDistance,
-    path,
-    steps,
-    time: performance.now() - startedAt
-  };
-}
-
-function runSimulation() {
-  const graph = readGraphFromMatrix();
-  const start = Number(startNodeSelect.value);
-  const end = Number(endNodeSelect.value);
-
-  if (start === end) {
-    formNote.textContent = "Choose different restaurant and destination locations.";
-    return;
-  }
-
-  if (getGraphEdges(graph).length === 0) {
-    formNote.textContent = "Add at least one road distance before running the algorithms.";
-    return;
-  }
-
-  lastGraph = graph;
-  lastDijkstra = runDijkstra(graph, start, end);
-  lastGreedy = runGreedy(graph, start, end);
-
-  updateResultCards(lastDijkstra, lastGreedy);
-  drawGraph(graph, start, end, lastDijkstra.path, lastGreedy.path);
-  animateDijkstraBtn.disabled = lastDijkstra.path.length < 2;
-  animateGreedyBtn.disabled = lastGreedy.path.length < 2;
-  formNote.textContent = "Simulation complete. Results and route highlights are updated.";
-}
-
-function displayDistance(value) {
-  return Number.isFinite(value) ? `${value} km` : "No route";
-}
-
-function simulatedTime(result, graphSize, mode) {
-  if (!result || !Number.isFinite(result.distance)) {
-    return "No delivery";
-  }
-
-  const base = mode === "dijkstra" ? graphSize * graphSize * 0.42 : result.path.length * 0.55;
-  return `${Math.max(1, base).toFixed(2)} ms simulated`;
-}
-
-function updateResultCards(dijkstra, greedy) {
-  document.getElementById("dijkstraDistance").textContent = dijkstra ? displayDistance(dijkstra.distance) : "--";
-  document.getElementById("greedyDistance").textContent = greedy ? displayDistance(greedy.distance) : "--";
-  document.getElementById("dijkstraPath").textContent = dijkstra ? formatPath(dijkstra.path) : "Run the simulation to view the optimal path.";
-  document.getElementById("greedyPath").textContent = greedy ? formatPath(greedy.path) : "Run the simulation to view the greedy path.";
-  renderSteps("dijkstraSteps", dijkstra?.steps || []);
-  renderSteps("greedySteps", greedy?.steps || []);
-
-  if (!dijkstra || !greedy) {
-    comparisonBody.innerHTML = `
-      <tr><td>Accuracy</td><td>Optimal when all distances are non-negative</td><td>Fast local choice, not always optimal</td></tr>
-      <tr><td>Time taken</td><td>--</td><td>--</td></tr>
-      <tr><td>Path efficiency</td><td>--</td><td>--</td></tr>
-    `;
-    comparisonInsight.textContent = "Sample data is ready if you want to see the algorithms in action instantly.";
-    return;
-  }
-
-  const graphSize = Number(nodeCountInput.value);
-  const gap = greedy.distance - dijkstra.distance;
-  const efficiency = Number.isFinite(gap)
-    ? gap === 0
-      ? "Same route cost"
-      : `${gap} km longer than optimal`
-    : "Failed to reach destination";
-
-  comparisonBody.innerHTML = `
-    <tr>
-      <td>Accuracy</td>
-      <td>Optimal shortest path for this graph</td>
-      <td>${gap === 0 ? "Matched the optimal result" : "May be locally efficient but not globally optimal"}</td>
-    </tr>
-    <tr>
-      <td>Time taken</td>
-      <td>${simulatedTime(dijkstra, graphSize, "dijkstra")}</td>
-      <td>${simulatedTime(greedy, graphSize, "greedy")}</td>
-    </tr>
-    <tr>
-      <td>Path efficiency</td>
-      <td>${displayDistance(dijkstra.distance)} via ${formatPath(dijkstra.path)}</td>
-      <td>${displayDistance(greedy.distance)} via ${formatPath(greedy.path)} (${efficiency})</td>
-    </tr>
-  `;
-
-  if (!Number.isFinite(greedy.distance)) {
-    comparisonInsight.textContent = "Greedy got stuck because its nearest choices left no unvisited route to the customer.";
-  } else if (gap === 0) {
-    comparisonInsight.textContent = "Both algorithms found the same delivery cost on this network.";
-  } else {
-    comparisonInsight.textContent = `Dijkstra saves ${gap} km compared with the greedy route for this delivery.`;
-  }
-}
-
-function renderSteps(elementId, steps) {
-  const list = document.getElementById(elementId);
-  list.innerHTML = steps.map((step) => `<li>${step}</li>`).join("");
-}
-
-function drawGraph(graph, start, end, dijkstraPath = [], greedyPath = [], activePath = []) {
-  const positions = getNodePositions(graph.length);
-  const dijkstraKeys = getPathKeys(dijkstraPath);
-  const greedyKeys = getPathKeys(greedyPath);
-  const activeKeys = getPathKeys(activePath);
-  const activeNodes = new Set(activePath);
-
-  const edgeMarkup = getGraphEdges(graph).map(({ from, to, distance }) => {
-    const fromPoint = positions[from];
-    const toPoint = positions[to];
-    const key = makePathKey(from, to);
-    const classes = ["graph-edge"];
-
-    if (dijkstraKeys.has(key)) classes.push("dijkstra-edge");
-    if (greedyKeys.has(key)) classes.push("greedy-edge");
-    if (activeKeys.has(key)) classes.push("active-edge");
-
-    const labelX = (fromPoint.x + toPoint.x) / 2;
-    const labelY = (fromPoint.y + toPoint.y) / 2;
-
-    return `
-      <line class="${classes.join(" ")}" x1="${fromPoint.x}" y1="${fromPoint.y}" x2="${toPoint.x}" y2="${toPoint.y}"></line>
-      <text class="edge-label" x="${labelX}" y="${labelY - 8}">${distance}</text>
-    `;
-  }).join("");
-
-  const nodeMarkup = positions.map((point, index) => {
-    const classes = ["graph-node"];
-    if (index === start) classes.push("restaurant");
-    if (index === end) classes.push("customer");
-    if (activeNodes.has(index)) classes.push("active-node");
-
-    return `
-      <g class="${classes.join(" ")}" transform="translate(${point.x}, ${point.y})">
-        <circle r="28"></circle>
-        <text>${nodeName(index)}</text>
-      </g>
-    `;
-  }).join("");
-
-  graphSvg.innerHTML = `${edgeMarkup}${nodeMarkup}`;
-}
-
-function animatePath(path) {
-  if (!lastGraph || path.length < 2) {
-    return;
-  }
-
-  clearAnimation();
-  const start = Number(startNodeSelect.value);
-  const end = Number(endNodeSelect.value);
-  let index = 1;
-
-  drawGraph(lastGraph, start, end, lastDijkstra.path, lastGreedy.path, path.slice(0, index));
-
-  animationTimer = window.setInterval(() => {
-    index += 1;
-    drawGraph(lastGraph, start, end, lastDijkstra.path, lastGreedy.path, path.slice(0, index));
-
-    if (index >= path.length) {
-      clearAnimation();
-    }
-  }, 650);
-}
-
-function clearAnimation() {
-  if (animationTimer) {
-    window.clearInterval(animationTimer);
-    animationTimer = null;
-  }
-}
-
-function regenerateMatrix() {
-  const count = Math.max(2, Math.min(10, Number(nodeCountInput.value) || 5));
-  nodeCountInput.value = String(count);
-  createNodeOptions(count);
-  createDistanceMatrix(count);
-  drawGraph(createEmptyGraph(count), 0, Math.min(count - 1, 4));
-  formNote.textContent = "Matrix generated. Add road distances or use sample data.";
-}
-
-document.getElementById("generateBtn").addEventListener("click", regenerateMatrix);
-document.getElementById("sampleBtn").addEventListener("click", fillSampleData);
-document.getElementById("heroSampleBtn").addEventListener("click", fillSampleData);
-document.getElementById("resetBtn").addEventListener("click", resetApp);
-animateDijkstraBtn.addEventListener("click", () => animatePath(lastDijkstra.path));
-animateGreedyBtn.addEventListener("click", () => animatePath(lastGreedy.path));
-
-graphForm.addEventListener("submit", (event) => {
-  event.preventDefault();
-  runSimulation();
-  document.getElementById("results").scrollIntoView({ behavior: "smooth" });
 });
 
-createNodeOptions(5);
-createDistanceMatrix(5);
-drawGraph(createEmptyGraph(5), 0, 4);
+function readJson(key, fallback) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key, value) {
+  localStorage.setItem(key, JSON.stringify(value));
+}
+
+function getReports() {
+  return readJson(STORAGE_KEYS.reports, []);
+}
+
+function saveReports(reports) {
+  writeJson(STORAGE_KEYS.reports, reports);
+}
+
+function getStats() {
+  return readJson(STORAGE_KEYS.stats, {
+    total: 0,
+    safe: 0,
+    suspicious: 0,
+    dangerous: 0
+  });
+}
+
+function saveStats(stats) {
+  writeJson(STORAGE_KEYS.stats, stats);
+}
+
+function getScans() {
+  return readJson(STORAGE_KEYS.scans, []);
+}
+
+function saveScans(scans) {
+  writeJson(STORAGE_KEYS.scans, scans);
+}
+
+function getSession() {
+  return readJson(STORAGE_KEYS.session, null);
+}
+
+function initLoginPage() {
+  if (getSession()) {
+    window.location.href = "dashboard.html";
+    return;
+  }
+
+  const loginForm = document.getElementById("loginForm");
+  const demoFillBtn = document.getElementById("demoFillBtn");
+
+  demoFillBtn.addEventListener("click", () => {
+    document.getElementById("loginEmail").value = "analyst@cyberdesk.com";
+    document.getElementById("loginPassword").value = "secure123";
+    showToast("Demo credentials added", "You can now log in to the dashboard.", "success");
+  });
+
+  loginForm.addEventListener("submit", (event) => {
+    event.preventDefault();
+
+    const email = document.getElementById("loginEmail").value.trim();
+    const password = document.getElementById("loginPassword").value.trim();
+    const submitButton = loginForm.querySelector(".primary-action");
+
+    if (!email || !email.includes("@")) {
+      showToast("Login failed", "Please enter a valid email address.", "danger");
+      return;
+    }
+
+    if (password.length < 6) {
+      showToast("Login failed", "Password must contain at least 6 characters.", "danger");
+      return;
+    }
+
+    submitButton.classList.add("loading");
+
+    window.setTimeout(() => {
+      const name = email.split("@")[0].replace(/[._-]+/g, " ");
+      writeJson(STORAGE_KEYS.session, {
+        email,
+        name: titleCase(name),
+        loggedInAt: new Date().toISOString()
+      });
+      showToast("Login successful", "Redirecting to your security dashboard.", "success");
+      window.setTimeout(() => {
+        window.location.href = "dashboard.html";
+      }, 650);
+    }, 650);
+  });
+}
+
+function requireSession() {
+  if (!getSession()) {
+    window.location.href = "login.html";
+  }
+}
+
+function initDashboardPage() {
+  seedInitialData();
+  bindNavigation();
+  bindTopbar();
+  bindUrlChecker();
+  bindReportTools();
+  bindSettings();
+  renderAwareness();
+  refreshDashboard();
+}
+
+function seedInitialData() {
+  if (!localStorage.getItem(STORAGE_KEYS.stats)) {
+    saveStats({ total: 0, safe: 0, suspicious: 0, dangerous: 0 });
+  }
+
+  if (!localStorage.getItem(STORAGE_KEYS.reports)) {
+    saveReports([
+      {
+        id: createId(),
+        text: "Fake banking KYC message asking user to verify card details through a shortened link.",
+        createdAt: new Date(Date.now() - 86400000 * 2).toISOString(),
+        status: "Pending"
+      },
+      {
+        id: createId(),
+        text: "Social media giveaway page collecting OTPs for a prize claim.",
+        createdAt: new Date(Date.now() - 86400000).toISOString(),
+        status: "Resolved"
+      }
+    ]);
+  }
+}
+
+function bindNavigation() {
+  const navItems = document.querySelectorAll(".nav-item");
+  const sectionLinks = document.querySelectorAll("[data-section-link]");
+
+  navItems.forEach((item) => {
+    item.addEventListener("click", () => showSection(item.dataset.section));
+  });
+
+  sectionLinks.forEach((link) => {
+    link.addEventListener("click", () => showSection(link.dataset.sectionLink));
+  });
+}
+
+function showSection(sectionName) {
+  document.querySelectorAll(".nav-item").forEach((item) => {
+    item.classList.toggle("active", item.dataset.section === sectionName);
+  });
+
+  document.querySelectorAll(".page-section").forEach((section) => {
+    section.classList.toggle("active", section.dataset.page === sectionName);
+  });
+
+  const title = sectionName.charAt(0).toUpperCase() + sectionName.slice(1);
+  document.getElementById("pageTitle").textContent = title;
+  document.getElementById("sidebar").classList.remove("open");
+
+  if (sectionName === "analytics") {
+    renderCharts();
+  }
+}
+
+function bindTopbar() {
+  const session = getSession();
+  const profileName = document.getElementById("profileName");
+  const profileInitials = document.getElementById("profileInitials");
+
+  profileName.textContent = session?.name || "Analyst";
+  profileInitials.textContent = getInitials(session?.name || "Analyst");
+
+  document.getElementById("logoutBtn").addEventListener("click", () => {
+    localStorage.removeItem(STORAGE_KEYS.session);
+    showToast("Logged out", "Your local session has been cleared.", "success");
+    window.setTimeout(() => {
+      window.location.href = "login.html";
+    }, 500);
+  });
+
+  document.getElementById("mobileMenuBtn").addEventListener("click", () => {
+    document.getElementById("sidebar").classList.toggle("open");
+  });
+
+  document.getElementById("themeToggle").addEventListener("click", toggleTheme);
+  document.getElementById("notificationBell").addEventListener("click", () => {
+    const pending = getReports().filter((report) => report.status === "Pending").length;
+    showToast("Notification center", `${pending} pending report alerts need review.`, pending ? "warning" : "success");
+  });
+}
+
+function bindUrlChecker() {
+  const form = document.getElementById("urlCheckForm");
+  const input = document.getElementById("urlInput");
+  const scanner = document.getElementById("scannerState");
+  const resultBox = document.getElementById("urlResult");
+
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const url = input.value.trim();
+
+    if (!url) {
+      showToast("URL required", "Enter a link before running the scan.", "warning");
+      return;
+    }
+
+    resultBox.className = "url-result empty";
+    resultBox.innerHTML = "<strong>Scan queued</strong><p>Preparing simulated risk analysis.</p>";
+    scanner.classList.add("active");
+
+    window.setTimeout(() => {
+      const scan = classifyUrl(url);
+      scanner.classList.remove("active");
+      resultBox.className = `url-result ${scan.key}`;
+      resultBox.innerHTML = `<strong>${scan.label}</strong><p>${scan.reason}</p>`;
+
+      const stats = getStats();
+      stats.total += 1;
+      stats[scan.key] += 1;
+      saveStats(stats);
+
+      const scans = getScans();
+      scans.unshift({
+        id: createId(),
+        url,
+        result: scan.label,
+        key: scan.key,
+        createdAt: new Date().toISOString()
+      });
+      saveScans(scans.slice(0, 50));
+
+      document.getElementById("riskSignal").textContent = scan.label;
+      showToast("URL check complete", `${url} was marked ${scan.label}.`, scan.toastType);
+      refreshDashboard();
+    }, 850);
+  });
+}
+
+function classifyUrl(rawUrl) {
+  const normalized = rawUrl.toLowerCase();
+  const hasHttps = normalized.startsWith("https://");
+  const hasKeyword = suspiciousKeywords.some((keyword) => normalized.includes(keyword));
+
+  if (!hasHttps) {
+    return {
+      key: "dangerous",
+      label: "Dangerous",
+      reason: "This URL does not use HTTPS, so data may be intercepted or manipulated.",
+      toastType: "danger"
+    };
+  }
+
+  if (hasKeyword) {
+    return {
+      key: "suspicious",
+      label: "Suspicious",
+      reason: "HTTPS is present, but fraud-like keywords were detected in the link.",
+      toastType: "warning"
+    };
+  }
+
+  return {
+    key: "safe",
+    label: "Safe",
+    reason: "HTTPS is present and no common fraud keywords were detected.",
+    toastType: "success"
+  };
+}
+
+function bindReportTools() {
+  document.getElementById("reportForm").addEventListener("submit", (event) => {
+    event.preventDefault();
+    const reportText = document.getElementById("reportText");
+    const text = reportText.value.trim();
+
+    if (text.length < 12) {
+      showToast("Report too short", "Add enough detail for analysts to understand the case.", "warning");
+      return;
+    }
+
+    const reports = getReports();
+    reports.unshift({
+      id: createId(),
+      text,
+      createdAt: new Date().toISOString(),
+      status: "Pending"
+    });
+    saveReports(reports);
+    reportText.value = "";
+    showToast("Report submitted", "The fraud report was saved to localStorage.", "success");
+    refreshDashboard();
+  });
+
+  document.getElementById("reportSearch").addEventListener("input", renderReportsTable);
+  document.getElementById("reportStatusFilter").addEventListener("change", renderReportsTable);
+  document.getElementById("exportCsvBtn").addEventListener("click", exportReportsCsv);
+}
+
+function bindSettings() {
+  document.getElementById("settingsThemeToggle").addEventListener("click", toggleTheme);
+  document.getElementById("clearDataBtn").addEventListener("click", () => {
+    saveStats({ total: 0, safe: 0, suspicious: 0, dangerous: 0 });
+    saveReports([]);
+    saveScans([]);
+    showToast("Demo data cleared", "Reports and URL statistics were reset.", "success");
+    refreshDashboard();
+  });
+}
+
+function refreshDashboard() {
+  renderSummaryCards();
+  renderRecentReports();
+  renderReportsTable();
+  updateAlertCount();
+  renderCharts();
+}
+
+function renderSummaryCards() {
+  const stats = getStats();
+  const reports = getReports();
+  const cards = [
+    { label: "Total URLs checked", value: stats.total, icon: "URL", color: "var(--primary)" },
+    { label: "Safe links", value: stats.safe, icon: "OK", color: "var(--safe)" },
+    { label: "Suspicious links", value: stats.suspicious, icon: "?", color: "var(--warn)" },
+    { label: "Dangerous links", value: stats.dangerous, icon: "!", color: "var(--danger)" },
+    { label: "Total reports", value: reports.length, icon: "RP", color: "var(--cyan)" }
+  ];
+
+  document.getElementById("summaryCards").innerHTML = cards.map((card) => `
+    <article class="summary-card">
+      <div class="card-icon" style="background:${card.color}">${card.icon}</div>
+      <strong>${card.value}</strong>
+      <span>${card.label}</span>
+    </article>
+  `).join("");
+}
+
+function renderRecentReports() {
+  const container = document.getElementById("recentReports");
+  const reports = getReports().slice(0, 4);
+
+  if (!reports.length) {
+    container.innerHTML = `<div class="empty-state">No reports submitted yet.</div>`;
+    return;
+  }
+
+  container.innerHTML = reports.map((report) => `
+    <div class="activity-item">
+      <strong>${escapeHtml(report.text).slice(0, 92)}${report.text.length > 92 ? "..." : ""}</strong>
+      <span>${formatDate(report.createdAt)} | ${report.status}</span>
+    </div>
+  `).join("");
+}
+
+function renderReportsTable() {
+  const tableBody = document.getElementById("reportsTableBody");
+
+  if (!tableBody) {
+    return;
+  }
+
+  const query = document.getElementById("reportSearch").value.trim().toLowerCase();
+  const status = document.getElementById("reportStatusFilter").value;
+  const reports = getReports().filter((report) => {
+    const matchesText = report.text.toLowerCase().includes(query);
+    const matchesStatus = status === "all" || report.status === status;
+    return matchesText && matchesStatus;
+  });
+
+  if (!reports.length) {
+    tableBody.innerHTML = `<tr><td class="empty-state" colspan="4">No reports match the current filter.</td></tr>`;
+    return;
+  }
+
+  tableBody.innerHTML = reports.map((report) => `
+    <tr>
+      <td>${escapeHtml(report.text)}</td>
+      <td>${formatDate(report.createdAt)}</td>
+      <td><span class="status-pill ${report.status.toLowerCase()}">${report.status}</span></td>
+      <td>
+        <div class="table-actions">
+          ${report.status === "Pending" ? `<button class="mini-action" data-resolve="${report.id}" type="button">Mark resolved</button>` : ""}
+          <button class="mini-action delete" data-delete="${report.id}" type="button">Delete</button>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+
+  tableBody.querySelectorAll("[data-resolve]").forEach((button) => {
+    button.addEventListener("click", () => updateReportStatus(button.dataset.resolve, "Resolved"));
+  });
+
+  tableBody.querySelectorAll("[data-delete]").forEach((button) => {
+    button.addEventListener("click", () => deleteReport(button.dataset.delete));
+  });
+}
+
+function updateReportStatus(id, status) {
+  const reports = getReports().map((report) => (
+    report.id === id ? { ...report, status } : report
+  ));
+  saveReports(reports);
+  showToast("Report updated", "The report was marked as resolved.", "success");
+  refreshDashboard();
+}
+
+function deleteReport(id) {
+  const reports = getReports().filter((report) => report.id !== id);
+  saveReports(reports);
+  showToast("Report deleted", "The selected report was removed from localStorage.", "warning");
+  refreshDashboard();
+}
+
+function exportReportsCsv() {
+  const reports = getReports();
+
+  if (!reports.length) {
+    showToast("Nothing to export", "Submit at least one report before exporting CSV.", "warning");
+    return;
+  }
+
+  const rows = [
+    ["Report text", "Date and time", "Status"],
+    ...reports.map((report) => [report.text, formatDate(report.createdAt), report.status])
+  ];
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\n");
+  const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = "cyber-fraud-reports.csv";
+  link.click();
+  URL.revokeObjectURL(url);
+  showToast("CSV exported", "Reports were exported successfully.", "success");
+}
+
+function renderAwareness() {
+  const grid = document.getElementById("awarenessGrid");
+  grid.innerHTML = awarenessTips.map((tip) => `
+    <article class="tip-card">
+      <p class="overline">Cyber safety</p>
+      <h3>${tip.title}</h3>
+      <p>${tip.text}</p>
+      <ul>
+        ${tip.points.map((point) => `<li>${point}</li>`).join("")}
+      </ul>
+    </article>
+  `).join("");
+}
+
+function renderCharts() {
+  if (!window.Chart || !document.getElementById("urlPieChart")) {
+    return;
+  }
+
+  const stats = getStats();
+  const reports = getReports();
+  const textColor = getComputedStyle(document.body).getPropertyValue("--ink").trim();
+  const gridColor = getComputedStyle(document.body).getPropertyValue("--line").trim();
+
+  if (pieChart) {
+    pieChart.destroy();
+  }
+
+  pieChart = new Chart(document.getElementById("urlPieChart"), {
+    type: "doughnut",
+    data: {
+      labels: ["Safe", "Suspicious", "Dangerous"],
+      datasets: [{
+        data: [stats.safe, stats.suspicious, stats.dangerous],
+        backgroundColor: ["#16a34a", "#f59e0b", "#dc2626"],
+        borderWidth: 0
+      }]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: {
+          labels: { color: textColor, font: { weight: "bold" } }
+        }
+      }
+    }
+  });
+
+  const reportBuckets = bucketReportsByDate(reports);
+
+  if (barChart) {
+    barChart.destroy();
+  }
+
+  barChart = new Chart(document.getElementById("reportsBarChart"), {
+    type: "bar",
+    data: {
+      labels: reportBuckets.labels,
+      datasets: [{
+        label: "Reports",
+        data: reportBuckets.values,
+        backgroundColor: "#2563eb",
+        borderRadius: 8
+      }]
+    },
+    options: {
+      responsive: true,
+      scales: {
+        x: {
+          ticks: { color: textColor },
+          grid: { color: gridColor }
+        },
+        y: {
+          beginAtZero: true,
+          ticks: { color: textColor, precision: 0 },
+          grid: { color: gridColor }
+        }
+      },
+      plugins: {
+        legend: {
+          labels: { color: textColor, font: { weight: "bold" } }
+        }
+      }
+    }
+  });
+}
+
+function bucketReportsByDate(reports) {
+  const labels = [];
+  const values = [];
+
+  for (let i = 6; i >= 0; i -= 1) {
+    const date = new Date();
+    date.setDate(date.getDate() - i);
+    const key = date.toISOString().slice(0, 10);
+    labels.push(key.slice(5));
+    values.push(reports.filter((report) => report.createdAt.slice(0, 10) === key).length);
+  }
+
+  return { labels, values };
+}
+
+function updateAlertCount() {
+  const pendingReports = getReports().filter((report) => report.status === "Pending").length;
+  const dangerousScans = getScans().filter((scan) => scan.key === "dangerous").length;
+  document.getElementById("alertCount").textContent = pendingReports + dangerousScans;
+}
+
+function applySavedTheme() {
+  if (localStorage.getItem(STORAGE_KEYS.theme) === "dark") {
+    document.body.classList.add("dark");
+  }
+}
+
+function toggleTheme() {
+  document.body.classList.toggle("dark");
+  localStorage.setItem(STORAGE_KEYS.theme, document.body.classList.contains("dark") ? "dark" : "light");
+  renderCharts();
+}
+
+function showToast(title, message, type = "success") {
+  const region = document.getElementById("toastRegion");
+
+  if (!region) {
+    return;
+  }
+
+  const toast = document.createElement("div");
+  toast.className = `toast ${type}`;
+  toast.innerHTML = `<strong>${title}</strong><span>${message}</span>`;
+  region.appendChild(toast);
+
+  window.setTimeout(() => {
+    toast.remove();
+  }, 3600);
+}
+
+function createId() {
+  if (window.crypto && typeof window.crypto.randomUUID === "function") {
+    return window.crypto.randomUUID();
+  }
+
+  return `id-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
+function titleCase(value) {
+  return value.replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
+function getInitials(name) {
+  return name
+    .split(" ")
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join("");
+}
+
+function formatDate(value) {
+  return new Intl.DateTimeFormat("en-IN", {
+    dateStyle: "medium",
+    timeStyle: "short"
+  }).format(new Date(value));
+}
+
+function csvCell(value) {
+  return `"${String(value).replaceAll("\"", "\"\"")}"`;
+}
+
+function escapeHtml(value) {
+  const div = document.createElement("div");
+  div.textContent = value;
+  return div.innerHTML;
+}
